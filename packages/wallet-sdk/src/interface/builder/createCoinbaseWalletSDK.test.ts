@@ -12,6 +12,7 @@ import {
 } from './createCoinbaseWalletSDK.js';
 import * as transportModule from './createTransport.js';
 import { CoinbaseWalletProvider } from './eip1193/CoinbaseWalletProvider.js';
+import * as getExtensionProviderModule from './eip1193/getExtensionProvider.js';
 import * as getInjectedProviderModule from './eip1193/getInjectedProvider.js';
 import * as solanaModule from './wallet-standard/registerSolanaWallet.js';
 
@@ -61,6 +62,10 @@ vi.mock('./eip1193/CoinbaseWalletProvider.js', () => ({
   CoinbaseWalletProvider: vi.fn(),
 }));
 
+vi.mock('./eip1193/getExtensionProvider.js', () => ({
+  getExtensionProvider: vi.fn(),
+}));
+
 vi.mock('./eip1193/getInjectedProvider.js', () => ({
   getInjectedProvider: vi.fn(),
 }));
@@ -75,6 +80,7 @@ const mockLoadTelemetryScript = telemetryModule.loadTelemetryScript as any;
 const mockCheckCrossOriginOpenerPolicy = checkCrossOriginModule.checkCrossOriginOpenerPolicy as any;
 const mockValidatePreferences = validatePreferencesModule.validatePreferences as any;
 const mockCoinbaseWalletProvider = CoinbaseWalletProvider as any;
+const mockGetExtensionProvider = getExtensionProviderModule.getExtensionProvider as any;
 const mockGetInjectedProvider = getInjectedProviderModule.getInjectedProvider as any;
 const mockRegisterSolanaWallet = solanaModule.registerSolanaWallet as any;
 const mockCreateTransport = transportModule.createTransport as any;
@@ -89,6 +95,8 @@ describe('createProvider', () => {
     });
     mockCreateTransport.mockReturnValue({ mockTransport: true });
     mockStore.config.get.mockReturnValue({});
+    // Default: the Coinbase Wallet extension is not installed
+    mockGetExtensionProvider.mockReturnValue(null);
     // Default: getInjectedProvider returns null to test CoinbaseWalletProvider fallback
     mockGetInjectedProvider.mockReturnValue(null);
   });
@@ -285,6 +293,11 @@ describe('createProvider', () => {
       mockGetInjectedProvider.mockReturnValue({ request: vi.fn(), isCoinbaseBrowser: true });
       createCoinbaseWalletSDK({}).evm.getProvider();
       expect(selected()[1]).toEqual(expect.objectContaining({ providerKind: 'injected' }));
+
+      mockGetInjectedProvider.mockReturnValue(null);
+      mockGetExtensionProvider.mockReturnValue({ request: vi.fn() });
+      createCoinbaseWalletSDK({}).evm.getProvider();
+      expect(selected()[2]).toEqual(expect.objectContaining({ providerKind: 'injected' }));
       window.ClientAnalytics = undefined;
     });
 
@@ -312,6 +325,33 @@ describe('createProvider', () => {
       expect(mockCoinbaseWalletProvider).not.toHaveBeenCalled();
       expect(mockCreateTransport).toHaveBeenCalledOnce();
       expect(result).toBe(mockInjectedProvider);
+    });
+
+    it('should use the extension provider when the extension is installed', () => {
+      const extensionProvider = { request: vi.fn(), type: 'extension' };
+      mockGetExtensionProvider.mockReturnValue(extensionProvider);
+
+      const result = createCoinbaseWalletSDK({
+        appName: 'Test App',
+        appLogoUrl: 'https://example.com/logo.png',
+      }).evm.getProvider();
+
+      expect(mockGetExtensionProvider).toHaveBeenCalledWith({
+        appName: 'Test App',
+        appLogoUrl: 'https://example.com/logo.png',
+      });
+      expect(mockCoinbaseWalletProvider).not.toHaveBeenCalled();
+      expect(result).toBe(extensionProvider);
+    });
+
+    it('should prefer the extension provider over the in-app browser provider', () => {
+      const extensionProvider = { request: vi.fn(), type: 'extension' };
+      mockGetExtensionProvider.mockReturnValue(extensionProvider);
+      mockGetInjectedProvider.mockReturnValue({ request: vi.fn(), isCoinbaseBrowser: true });
+
+      const result = createCoinbaseWalletSDK({}).evm.getProvider();
+
+      expect(result).toBe(extensionProvider);
     });
 
     it('should fallback to CoinbaseWalletProvider when getInjectedProvider returns null', () => {
