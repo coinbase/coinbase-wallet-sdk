@@ -65,7 +65,7 @@ type CCAEventData = {
   dialogContext?: string;
   dialogAction?: string;
   clearReason?: string;
-  providerKind?: string; // `injected` (the Coinbase Wallet browser's) or `sdk`
+  providerKind?: string; // `injected` (the Coinbase Wallet extension's or browser's) or `sdk`
 };
 
 type AnalyticsEventData = {

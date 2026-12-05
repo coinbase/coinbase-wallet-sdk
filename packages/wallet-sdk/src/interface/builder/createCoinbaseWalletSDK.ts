@@ -14,6 +14,7 @@ import { connectWallet } from './connect/connect.js';
 import type { ConnectOptions, ConnectResult } from './connect/types.js';
 import { createTransport } from './createTransport.js';
 import { CoinbaseWalletProvider } from './eip1193/CoinbaseWalletProvider.js';
+import { getExtensionProvider } from './eip1193/getExtensionProvider.js';
 import { getInjectedProvider } from './eip1193/getInjectedProvider.js';
 import { withMeasurement } from './withMeasurement.js';
 import { getRegisteredSolanaWallet } from './wallet-standard/getRegisteredSolanaWallet.js';
@@ -135,7 +136,7 @@ export function createCoinbaseWalletSDK(params: CreateProviderOptions) {
       namespace: 'evm',
       getProvider: () => {
         if (!evmProvider) {
-          const injected = getInjectedProvider();
+          const injected = getExtensionProvider(options.metadata) ?? getInjectedProvider();
           evmProvider = injected ?? new CoinbaseWalletProvider({ transport, store });
           logProviderSelected({ providerKind: injected ? 'injected' : 'sdk' });
         }

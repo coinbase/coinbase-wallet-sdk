@@ -75,6 +75,9 @@
    const provider = sdk.evm.getProvider();
    ```
 
+   When the Coinbase Wallet browser extension is installed, this is the extension's own
+   provider, so requests go to the extension instead of the popup.
+
 3. Request accounts to initialize a connection to wallet
 
    ```js
