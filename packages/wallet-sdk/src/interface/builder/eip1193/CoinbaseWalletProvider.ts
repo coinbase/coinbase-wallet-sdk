@@ -29,8 +29,7 @@ type CoinbaseWalletProviderParams = {
 /** EIP-1193 shell. Validates args, then `handleEip1193Request` (createSession / invoke). */
 export class CoinbaseWalletProvider extends ProviderEventEmitter implements ProviderInterface {
   private readonly context: Eip1193Context;
-  /** What the application has been told: the last connection state it saw an event for. */
-  private connected: boolean;
+  private accounts: readonly string[];
 
   public readonly request: ProviderInterface['request'] = async (args) =>
     withMeasurement(
@@ -41,7 +40,7 @@ export class CoinbaseWalletProvider extends ProviderEventEmitter implements Prov
   constructor({ transport, store }: CoinbaseWalletProviderParams) {
     super();
     const restoredSession = transport.readSession();
-    this.connected = !!restoredSession && projectEthAccounts(restoredSession).length > 0;
+    this.accounts = restoredSession ? projectEthAccounts(restoredSession) : [];
     if (restoredSession) createClients(projectEip155ChainMetadata(restoredSession));
 
     const activeChain = createActiveChain({
@@ -57,20 +56,21 @@ export class CoinbaseWalletProvider extends ProviderEventEmitter implements Prov
     store.session.subscribe(this.handleSessionChange);
   }
 
-  /**
-   * Reflect EVM authorization removed outside `disconnect()` into EIP-1193 events: by another
-   * interface, or by core clearing the session on a 4100.
-   */
+  /** The shared session can change through this provider or another SDK interface. */
   private handleSessionChange = (session: Session | undefined): void => {
     if (session) createClients(projectEip155ChainMetadata(session));
 
-    const connected = !!session && projectEthAccounts(session).length > 0;
+    const accounts = session ? projectEthAccounts(session) : [];
+    if (
+      accounts.length === this.accounts.length &&
+      accounts.every((address, index) => address === this.accounts[index])
+    )
+      return;
 
-    const revokedElsewhere = this.connected && !connected;
-    this.connected = connected;
-    if (!revokedElsewhere) return;
+    this.accounts = accounts;
+    this.emit('accountsChanged', [...accounts]);
+    if (accounts.length > 0) return;
 
-    this.emit('accountsChanged', []);
     this.emit(
       'disconnect',
       standardErrors.provider.disconnected('Shared wallet session disconnected')
@@ -90,7 +90,7 @@ export class CoinbaseWalletProvider extends ProviderEventEmitter implements Prov
   };
 
   async disconnect() {
-    this.connected = false;
+    this.accounts = [];
     const saved = this.context.transport.readSession();
     await this.context.transport.cleanup();
     if (saved) logSessionCleared({ clearReason: 'user_disconnect' });

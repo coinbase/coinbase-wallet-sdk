@@ -58,7 +58,7 @@ function eip155Result(opts?: {
 }
 
 describe('connectEip155', () => {
-  it('creates a session, translates its result, and emits EIP-1193 events', async () => {
+  it('creates a session, translates its result, and emits connect', async () => {
     const capabilities = { signInWithEthereum: { message: 'm' } };
     const send = vi.fn().mockResolvedValue(eip155Result({ capabilities }));
     const { transport, context } = setup(send);
@@ -68,8 +68,7 @@ describe('connectEip155', () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ method: 'wallet_createSession' }));
     expect(result).toEqual({ accounts: [{ address: ADDRESS, capabilities }] });
     expect(transport.readSession()).toBe(session);
-    expect(context.emit).toHaveBeenCalledWith('accountsChanged', [ADDRESS]);
-    expect(context.emit).toHaveBeenCalledWith('connect', { chainId: '0x1' });
+    expect(context.emit).toHaveBeenCalledExactlyOnceWith('connect', { chainId: '0x1' });
   });
 
   it("returns each account's own capability answers when the wallet sends them per account", async () => {

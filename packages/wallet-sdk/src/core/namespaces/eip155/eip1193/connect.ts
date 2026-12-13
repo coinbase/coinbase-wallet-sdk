@@ -23,12 +23,8 @@ export async function connectEip155(
     throw standardErrors.provider.unauthorized('wallet_createSession granted no eip155 accounts');
   }
 
-  // The grant covers every EVM chain, so the connect event reports the chain the
-  // provider is already on rather than one the wallet chose.
-  emit(
-    'accountsChanged',
-    result.accounts.map(({ address }) => address)
-  );
+  // Persisting the session already notified each provider of any account change.
+  // The grant covers every EVM chain, so report the provider's current chain.
   emit('connect', { chainId: numberToHex(chain.get()) });
 
   return { session, result };
