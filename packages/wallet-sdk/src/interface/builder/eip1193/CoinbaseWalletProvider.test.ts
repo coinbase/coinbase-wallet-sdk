@@ -185,11 +185,49 @@ describe('Event handling', () => {
     expect(chainChangedListener).toHaveBeenCalledWith('0x1');
   });
 
-  it('emits accountsChanged', () => {
+  it('reports changes to eth_accounts after restoring a shared session', async () => {
+    store.session.set(sessionFromAccounts({ accounts: [ACCOUNT], chainId: 1 }));
+    const restoredProvider = createProvider();
+    const accountsChangedListener = vi.fn();
+    const disconnectListener = vi.fn();
+    restoredProvider.on('accountsChanged', accountsChangedListener);
+    restoredProvider.on('disconnect', disconnectListener);
+
+    store.session.set(sessionFromAccounts({ accounts: [ACCOUNT], chainId: 8453 }));
+    expect(accountsChangedListener).not.toHaveBeenCalled();
+
+    store.session.set(sessionFromAccounts({ accounts: [SUB_ACCOUNT, SUB_ACCOUNT] }));
+    expect(accountsChangedListener).toHaveBeenCalledExactlyOnceWith([SUB_ACCOUNT]);
+    await expect(restoredProvider.request({ method: 'eth_accounts' })).resolves.toEqual([
+      SUB_ACCOUNT,
+    ]);
+    expect(disconnectListener).not.toHaveBeenCalled();
+  });
+
+  it('reports a change in the primary account when the same accounts are reordered', () => {
+    store.session.set(sessionFromAccounts({ accounts: [ACCOUNT, SUB_ACCOUNT] }));
     const accountsChangedListener = vi.fn();
     provider.on('accountsChanged', accountsChangedListener);
-    provider.emit('accountsChanged', ['0x123']);
-    expect(accountsChangedListener).toHaveBeenCalledWith(['0x123']);
+
+    store.session.set(sessionFromAccounts({ accounts: [SUB_ACCOUNT, ACCOUNT] }));
+
+    expect(accountsChangedListener).toHaveBeenCalledExactlyOnceWith([SUB_ACCOUNT, ACCOUNT]);
+  });
+
+  it('notifies both providers once when one pairs and preserves event order', async () => {
+    const otherProvider = createProvider();
+    const accountsChangedListener = vi.fn();
+    const otherAccountsChangedListener = vi.fn();
+    const connectListener = vi.fn();
+    provider.on('accountsChanged', accountsChangedListener);
+    provider.on('connect', connectListener);
+    otherProvider.on('accountsChanged', otherAccountsChangedListener);
+
+    await provider.request({ method: 'eth_requestAccounts' });
+
+    expect(accountsChangedListener).toHaveBeenCalledExactlyOnceWith([ACCOUNT]);
+    expect(accountsChangedListener).toHaveBeenCalledBefore(connectListener);
+    expect(otherAccountsChangedListener).toHaveBeenCalledExactlyOnceWith([ACCOUNT]);
   });
 
   it('starts a restored provider on mainnet, silently, even if the catalog omits it', async () => {
